@@ -1,0 +1,277 @@
+Project Setup: You need an existing Angular 7 project.
+
+Modules: Ensure you have HttpClientModule (for API calls) and ReactiveFormsModule (for forms) imported in your main app.module.ts.
+
+1. The Authentication Service (src/app/_services/auth.service.ts)
+This service handles the core logic for API interaction and storing authentication tokens.
+
+TypeScript
+
+// src/app/_services/auth.service.ts
+import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+
+// Define interfaces for type safety (optional but recommended)
+interface User {
+  username: string;
+  token: string;
+}
+
+@Injectable({
+  providedIn: 'root'
+})
+export class AuthService {
+  // Replace with your actual backend API URL
+  private apiUrl = 'http://localhost:3000/api/auth'; 
+
+  constructor(private http: HttpClient) { }
+
+  /**
+   * Sends registration data to the backend.
+   * @param user The user object (username, password, etc.).
+   */
+  register(user: any): Observable<any> {
+    return this.http.post(`${this.apiUrl}/register`, user);
+  }
+
+  /**
+   * Sends login credentials to the backend.
+   * @param credentials The login credentials (username, password).
+   */
+  login(credentials: any): Observable<User> {
+    return this.http.post<User>(`${this.apiUrl}/login`, credentials);
+  }
+
+  /**
+   * Saves the received JWT token to localStorage.
+   * @param user The user object containing the token.
+   */
+  saveUser(user: User): void {
+    localStorage.setItem('currentUser', JSON.stringify(user));
+  }
+
+  /**
+   * Checks if a user is currently logged in.
+   */
+  isLoggedIn(): boolean {
+    return !!localStorage.getItem('currentUser');
+  }
+
+  /**
+   * Logs the user out by removing the token.
+   */
+  logout(): void {
+    localStorage.removeItem('currentUser');
+  }
+}
+2. The Registration Component (src/app/register/register.component.*)
+register.component.ts (Logic)
+TypeScript
+
+// src/app/register/register.component.ts
+import { Component, OnInit } from '@angular/core';
+import { FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
+import { AuthService } from '../_services/auth.service';
+
+@Component({
+  selector: 'app-register',
+  templateUrl: './register.component.html',
+  styleUrls: ['./register.component.css']
+})
+export class RegisterComponent implements OnInit {
+  registerForm: FormGroup;
+  loading = false;
+  submitted = false;
+  errorMessage: string | null = null;
+
+  constructor(
+    private formBuilder: FormBuilder,
+    private router: Router,
+    private authService: AuthService
+  ) { }
+
+  ngOnInit() {
+    this.registerForm = this.formBuilder.group({
+      username: ['', Validators.required],
+      password: ['', [Validators.required, Validators.minLength(6)]]
+      // Add other fields as needed (e.g., email)
+    });
+  }
+
+  // Convenience getter for easy access to form fields
+  get f() { return this.registerForm.controls; }
+
+  onSubmit() {
+    this.submitted = true;
+    this.errorMessage = null;
+
+    // Stop here if form is invalid
+    if (this.registerForm.invalid) {
+      return;
+    }
+
+    this.loading = true;
+    this.authService.register(this.registerForm.value)
+      .subscribe({
+        next: (data) => {
+          // Assuming successful registration
+          alert('Registration successful! Please login.');
+          this.router.navigate(['/login']);
+        },
+        error: (error) => {
+          this.errorMessage = error.error && error.error.message ? error.error.message : 'Registration failed.';
+          this.loading = false;
+        }
+      });
+  }
+}
+register.component.html (Template)
+HTML
+
+<div class="card">
+    <h2>Register</h2>
+    <form [formGroup]="registerForm" (ngSubmit)="onSubmit()">
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" formControlName="username" class="form-control" 
+                   [ngClass]="{ 'is-invalid': submitted && f.username.errors }" />
+            <div *ngIf="submitted && f.username.errors" class="invalid-feedback">
+                <div *ngIf="f.username.errors.required">Username is required</div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" formControlName="password" class="form-control" 
+                   [ngClass]="{ 'is-invalid': submitted && f.password.errors }" />
+            <div *ngIf="submitted && f.password.errors" class="invalid-feedback">
+                <div *ngIf="f.password.errors.required">Password is required</div>
+                <div *ngIf="f.password.errors.minlength">Password must be at least 6 characters</div>
+            </div>
+        </div>
+
+        <div *ngIf="errorMessage" class="alert alert-danger">{{ errorMessage }}</div>
+
+        <div class="form-group">
+            <button [disabled]="loading" class="btn btn-primary">
+                <span *ngIf="loading" class="spinner-border spinner-border-sm mr-1"></span>
+                Register
+            </button>
+            <a [routerLink]="['/login']" class="btn btn-link">Cancel</a>
+        </div>
+    </form>
+</div>
+3. The Login Component (src/app/login/login.component.*)
+login.component.ts (Logic)
+TypeScript
+
+// src/app/login/login.component.ts
+import { Component, OnInit } from '@angular/core';
+import { FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { Router } from '@angular/router';
+import { AuthService } from '../_services/auth.service';
+
+@Component({
+  selector: 'app-login',
+  templateUrl: './login.component.html',
+  styleUrls: ['./login.component.css']
+})
+export class LoginComponent implements OnInit {
+  loginForm: FormGroup;
+  loading = false;
+  submitted = false;
+  errorMessage: string | null = null;
+
+  constructor(
+    private formBuilder: FormBuilder,
+    private router: Router,
+    private authService: AuthService
+  ) {
+    // Redirect to home if already logged in
+    if (this.authService.isLoggedIn()) { 
+      this.router.navigate(['/']);
+    }
+  }
+
+  ngOnInit() {
+    this.loginForm = this.formBuilder.group({
+      username: ['', Validators.required],
+      password: ['', Validators.required]
+    });
+  }
+
+  get f() { return this.loginForm.controls; }
+
+  onSubmit() {
+    this.submitted = true;
+    this.errorMessage = null;
+
+    if (this.loginForm.invalid) {
+      return;
+    }
+
+    this.loading = true;
+    this.authService.login(this.loginForm.value)
+      .subscribe({
+        next: (user) => {
+          // Save user data (including token) and navigate
+          this.authService.saveUser(user);
+          this.router.navigate(['/']); // Navigate to the homepage or dashboard
+        },
+        error: (error) => {
+          this.errorMessage = 'Invalid username or password.';
+          this.loading = false;
+        }
+      });
+  }
+}
+login.component.html (Template)
+HTML
+
+<div class="card">
+    <h2>Login</h2>
+    <form [formGroup]="loginForm" (ngSubmit)="onSubmit()">
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" formControlName="username" class="form-control" 
+                   [ngClass]="{ 'is-invalid': submitted && f.username.errors }" />
+            <div *ngIf="submitted && f.username.errors" class="invalid-feedback">
+                <div *ngIf="f.username.errors.required">Username is required</div>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" formControlName="password" class="form-control" 
+                   [ngClass]="{ 'is-invalid': submitted && f.password.errors }" />
+            <div *ngIf="submitted && f.password.errors" class="invalid-feedback">
+                <div *ngIf="f.password.errors.required">Password is required</div>
+            </div>
+        </div>
+
+        <div *ngIf="errorMessage" class="alert alert-danger">{{ errorMessage }}</div>
+
+        <div class="form-group">
+            <button [disabled]="loading" class="btn btn-primary">
+                <span *ngIf="loading" class="spinner-border spinner-border-sm mr-1"></span>
+                Login
+            </button>
+            <a [routerLink]="['/register']" class="btn btn-link">Register</a>
+        </div>
+    </form>
+</div>
+
+
+
+
+
+
+
+
+
+
+
+Tools
+
